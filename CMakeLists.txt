@@ -12,8 +12,7 @@ add_executable(mgadump
     src/dumper.cpp
 )
 
-# nlohmann/json はヘッダファイルを include に配置して使用
-# https://github.com/nlohmann/json/releases から json.hpp を取得してください
+# nlohmann/json (v3.12.0) は include/nlohmann/ に同梱
 target_include_directories(mgadump PRIVATE src include)
 
 install(TARGETS mgadump DESTINATION bin)

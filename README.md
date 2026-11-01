@@ -7,22 +7,13 @@ MSXPLAYer Game Adapter (MGA) を使ってMSXカートリッジのROMをダンプ
 ## 必要なもの
 
 - Linux (Ubuntu 22.04以降推奨)
+  - Windows では WSL2 で使えます。MGA は [usbipd-win](https://github.com/dorssel/usbipd-win) で WSL2 に接続します
 - CMake 3.16以上
 - g++ (C++17対応)
-- [nlohmann/json](https://github.com/nlohmann/json) の `json.hpp`（single-header版）
+
+JSON の読み込みに使う [nlohmann/json](https://github.com/nlohmann/json)（v3.12.0、single-header 版）は `include/nlohmann/` に同梱しています。
 
 ## ビルド
-
-1. nlohmann/json の `json.hpp` を取得して配置します:
-
-```bash
-mkdir -p third_party/nlohmann
-# https://github.com/nlohmann/json/releases から json.hpp をダウンロード
-curl -Lo third_party/nlohmann/json.hpp \
-  https://github.com/nlohmann/json/releases/latest/download/json.hpp
-```
-
-2. ビルドします:
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -39,9 +30,8 @@ mgadump/
 │   ├── profile.hpp/cpp プロファイルJSON読み込み
 │   ├── dumper.hpp/cpp  プロファイルに従うダンプエンジン
 │   └── output.hpp/cpp  出力フォーマット層（bin/hex/text/mot）
-├── third_party/
-│   └── nlohmann/
-│       └── json.hpp    ← 別途配置
+├── include/
+│   └── nlohmann/       nlohmann/json（同梱）
 ├── mga_profiles.json   カートリッジプロファイル定義
 └── CMakeLists.txt
 ```

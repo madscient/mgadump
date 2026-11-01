@@ -187,9 +187,11 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
      なったときの復元、HSET を知らないファームと仮の HSET のファームでのエラーを見た。
      実機（260927）では、設定中の HINF に指定値が出て、終了後は初期値に戻った。
      `--rd-wait 200` でのダンプは SHA1 が一致し、約 1.9 秒が約 2.2 秒になった
-7. **README の不整合。** ビルド手順は `json.hpp` を `third_party/nlohmann/` に置けと
-   書くが、CMake は `include/` を見ており、`include/nlohmann/json.hpp` は既に
-   同梱されている。ディレクトリ構成の図も `third_party/` を書いている
+7. ~~README の不整合~~ 直した（2026-11-01）。ビルド手順は `json.hpp` を
+   `third_party/nlohmann/` に置けと書いていたが、CMake は `include/` を見ており、
+   `include/nlohmann/json.hpp`（v3.12.0）が同梱されている。README の手順と構成図、
+   CMakeLists.txt のコメントを同梱の形に合わせた。WSL2 と usbipd-win で使えることも
+   README に足した
 8. ~~`.gitignore` に `build/` が無い~~ 誤りだった（2026-11-01）。`build/` と
    `build-*/` は最初のコミットから `.gitignore` にある。先頭 40 行だけを見て書いていた
 9. **試験が無い。** 出力形式（`writeIntelHex` など）とプロファイルの読み込みは、
