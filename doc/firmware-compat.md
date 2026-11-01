@@ -14,13 +14,13 @@
 | 起点 | `f3082a8`（2026-05-09）。mgadump の最終コミット（2026-05-12）の直前にあたるハード側のコミット |
 | 終点 | `bb58f7b`（2026-09-27、Firmware Version 2.10、REV_F 対応） |
 | 確かめた日 | 2026-11-01 |
-| 方法 | `com_command.md` の差分と、`FIRMWARE/main.c` の新旧の実装を読み比べた。**実機では確かめていない** |
+| 方法 | `com_command.md` の差分と、`FIRMWARE/main.c` の新旧の実装を読み比べた。実機で確かめたのは HVER と HINF の応答だけ（下の「実機で見た応答」）。**mgadump でのダンプは実機で確かめていない** |
 
 ## mgadump が使うコマンド
 
 | コマンド | 起点からの変化 | mgadump への影響 |
 |---|---|---|
-| HVER | 出力が `HARDWARE NAME : …` / `HARDWARE VER : …` / `FIRMWARE VER : …` の3行に変わった（260531、V1.40） | 無し。中身を読まずにそのまま表示している。版を判定する処理を書くなら、新旧両方の書式を読む必要がある |
+| HVER | 出力が `HARDWARE NAME : …` / `HARDWARE VER : …` / `FIRMWARE VER : …` の3行に変わった（260531、V1.40） | 無し。中身を読まずにそのまま表示している。版を判定する処理を書くなら、新旧両方の書式を読む必要がある（下の「実機で見た応答」） |
 | HINF | `MEMWAIT` / `RDWAIT` / `WRWAIT` / `P6MODDE` の4行が増えた | 無し。そのまま表示している |
 | SPON / SPOFF | 内部のピン操作が変わった。応答は `OK` のまま | 無し |
 | SCHK | 変化なし（1スロット機は `0000` / `0010`） | 無し |
@@ -29,6 +29,38 @@
 | BSND | 送信キューの作りが変わった。送り出すのは今も「バイナリ ＋ `OK\n`」 | 無し |
 | SMRD | 変化なし（`%04x : %02x`） | 無し（今の mgadump はダンプに使っていない） |
 | 改行コード | 受け付ける終端に LFCR が増えた | 無し。mgadump は CRLF を送る |
+
+### 実機で見た応答
+
+2026-11-01、REV_B2 の実機で HVER と HINF を送って見た。
+
+260418 の HVER（旧書式。日付は `__DATE__` の形）：
+
+```
+ILF ROM Cassette Reader V2
+REV_B2
+FIRMWARE DATE
+Apr 18 2026
+OK
+```
+
+260927 の HVER（新書式）：
+
+```
+HARDWARE NAME : ILF ROM Cassette Reader V2
+HARDWARE VER : REV_B2
+FIRMWARE VER : 202609271002
+OK
+```
+
+- `FIRMWARE VER` は README の「Firmware Version: 2.10」のような版番号ではなく、
+  12 桁の日時（`yyyyMMddHHmm`）だった。値はファームの `PROJECT_VERSION` で、
+  `FIRMWARE/generate_build_timestamp.cmake` が、ソースファイルのうち更新日時が
+  最も新しいものの日時から作る。ビルドした時刻ではない。版の新旧を比べるなら、
+  この 12 桁を数として比べられる。旧書式の `Apr 18 2026` とは形が違う
+- 260927 の HINF は、起点からある 11 行に続いて `MEMWAIT,0` / `RDWAIT,100` /
+  `WRWAIT,18` / `P6MODDE,0` を返した。RDWAIT と WRWAIT の初期値は実装どおりで、
+  仕様書の HINF の節（10）とは違う
 
 ### 送信キューの捨て方の変化
 

@@ -161,6 +161,14 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
   解消した（上の「作業ツリーの改行は LF」）。WSL 側に Claude Code の設定を揃えたら
   見直す
 
+- **ファームの更新に `msxcr_ffu.exe` を使う。** 2026-11-01 に見送った（利用者の選択）。
+  理由：ソースが無く、埋め込みの文字列（`Failed to send _FFU command on all ports`、
+  `Test failed on all ports`）から、USB シリアルを順に試す作りに見えた。手元には
+  ほかの USB シリアル機器もつながっており、そこへ `_FFU` や `HVER` が届くおそれが
+  あった（推測。ツールを動かして確かめてはいない）。また `Select Drive:` という対話の
+  入力があるらしく、AI の側から走らせると止まるおそれがあった。ツールと同じ手順を、
+  MGA のポートにだけ手で送って済ませた
+
 ## 経緯
 
 ### 2026-11-01
@@ -174,3 +182,7 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
 - 手元のクローンを `core.autocrlf=false` にし、作業ツリーの改行を LF に揃えた。
   続けて `.gitattributes` を入れた
 - 直下に `CLAUDE.md` を作った（追跡の外）
+- 実機（REV_B2）のファームを 260418 から 260927 に更新した。ハード側の
+  `FIRMWARE/UF2/msxcr_ffu.exe` は使わず、同じ手順（`_FFU` を送って BOOT モードに
+  入れ、現れた RP2350 のドライブに uf2 をコピー）を手で踏んだ。更新後の HVER と
+  HINF は `doc/firmware-compat.md` の「実機で見た応答」
