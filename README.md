@@ -20,6 +20,12 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
+MGA をつながずに動作を確かめる試験があります（Python 3 が必要）:
+
+```bash
+cd build && ctest --output-on-failure
+```
+
 ## ディレクトリ構成
 
 ```
@@ -32,6 +38,7 @@ mgadump/
 │   └── output.hpp/cpp  出力フォーマット層（bin/hex/text/mot）
 ├── include/
 │   └── nlohmann/       nlohmann/json（同梱）
+├── tests/              MGA の偽物を使う試験
 ├── mga_profiles.json   カートリッジプロファイル定義
 └── CMakeLists.txt
 ```
