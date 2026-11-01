@@ -79,7 +79,9 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
 - 実機は利用者の手元にある。MGA は USB CDC（TinyUSB）の装置で、VID:PID は
   `0b49:26d2`（ファームの `usb_descriptors.c` では 10 進で 2889 / 9938）
 - WSL2 から使うには usbipd-win で USB を WSL に渡す（`usbipd bind` は管理者権限、
-  続いて `usbipd attach --wsl`）。渡している間、Windows 側からは使えない
+  続いて `usbipd attach --wsl`）。渡している間、Windows 側からは使えない。
+  WSL 側では cdc_acm が `/dev/ttyACM*` を `root:dialout` の 660 で作るので、
+  使うユーザーを dialout に入れる（2026-11-01 に確認）
 - **実機を WSL に渡す・試験で動かす前に、利用者に一声かける。** 装置を Windows から
   切り離す操作であり、カートリッジが挿さっているかもこちらからは分からない
   （AI の側で置いた運用。利用者の確認待ち）
@@ -113,21 +115,44 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
 
 番号は利用者とのやり取りで使う。消すときも番号を振り直さない。
 
-1. **既定ポートが `/dev/ttyUSB0`。** MGA は USB CDC の装置なので、Linux では
-   `/dev/ttyACM*` になると考えている（推測：ファームの USB 記述子が
-   `TUD_CDC_DESCRIPTOR` であることを見た。Linux の cdc_acm が付ける名前は
-   実機で見ていない）。直すなら `src/main.cpp` の既定値とヘルプ、`README.md` の
-   数か所。既定値は外に出る値なので利用者が決める
+1. **既定ポートが `/dev/ttyUSB0`。** 実機では `/dev/ttyACM0` に出た（2026-11-01、
+   WSL2 に usbipd で渡して確認。cdc_acm が付ける名前）。既定のままでは
+   `Cannot open port: /dev/ttyUSB0` で落ちることも確かめた。安定した名前として
+   `/dev/serial/by-id/usb-MSX_Association_MSXPLAYer_Game_Cartridge_Adapter_<シリアル>-if00`
+   もある（シリアルは個体ごとに違う）。直すなら `src/main.cpp` の既定値とヘルプ、
+   `README.md` の数か所。既定値は外に出る値なので利用者が決める
 2. **`OK` / `FAIL` 以外の終端応答でタイムアウトまで待つ。** ファームは
    `Bad Parameter`、`Unknow Error`、`Unknown command: [...]` も返す
    （`FIRMWARE/main.c` の `core1_entry()`）。`Mga::sendCommand` はこれを応答行として
    溜め、次の行を待って 5 秒のタイムアウトで落ちる。直すなら数行
-3. **前の実行の残りが届くおそれ。** ファームは 2026-09 の版で、DTR の変化で送信
-   キューを捨てるのをやめた（`doc/firmware-compat.md`）。BSND の途中で止めた後に
-   開き直すと、古いバイトが届くおそれがある。`Mga::open()` の `tcflush` は PC 側
-   しか捨てない。対策案は、開いた直後に break を送り（ファームの
-   `tud_cdc_send_break_cb` がキューを捨てる）、しばらく空読みすること。未検証で、
-   実機での再現も未確認
+3. **前の実行の残りが届く。** ファームは 2026-09 の版で、DTR の変化で送信キューを
+   捨てるのをやめた（`doc/firmware-compat.md`）。`Mga::open()` の `tcflush` は PC 側
+   しか捨てない。2026-11-01 に実機（260927）で再現した：`BSND,0,FFFF` を送って
+   640 バイトだけ読んで閉じ、開き直して `tcflush` した後に、残りの 59,010 バイトと
+   BSND の `OK` が届いた。そのまま読み切れば、次の HVER は正しく返った。
+   mgadump がこれを読むと、残りの `OK` を次のコマンドの応答と取り違える
+   - **break を送る案は使えない。** 同じ状況で開き直した直後に `tcsendbreak` を
+     送ると、残りは消えたが、装置が何にも応答しなくなった（USB 上は接続されたまま）。
+     原因は推測で、`doc/firmware-compat.md` の「break を送ると応答しなくなる」
+   - 中断の直後に旧 mgadump でダンプした回は、残りが届かず、正しい SHA1 になった。
+     そのあと、break を送らずに中断と開き直しを繰り返したら、1 回目で装置が応答しなく
+     なった。起きたり起きなかったりで、条件は分かっていない（`doc/firmware-compat.md`）
+   - **対処した（2026-11-01）。** `Mga::open()` の最後で `Mga::resync()` を呼ぶ。
+     受信が 300ms 途切れるまで読み捨て、HVER を送ってその `OK` まで読み、さらに
+     読み捨てる。読み捨てた分があれば HVER からやり直す（3 回まで）。HVER に応答が
+     無ければ、USB の抜き差しを促すエラーで終わる。`-v` で読み捨てたバイト数を出す
+   - 確かめ方：pty で MGA の偽物を立て、最初のコマンドの応答の前に残り（ごみと `OK`）を
+     流させた。旧 mgadump は `--info` が終了コード 0 のまま、ごみを HVER の結果として
+     出した（FAIL）。新 mgadump は残り 0 / 59,010 / 200,000 バイトのいずれでも期待
+     どおりの出力になった（PASS）。応答しない偽物では、抜き差しを促すエラーで終了
+     コード 1。偽物はリポジトリに入れていない（未決事項 9）
+   - 実機（260927）でも確かめた：`BSND,0,FFFF` を途中で止めた直後に新 mgadump で
+     ダンプすると、`-v` に「Discarded 57858 stale bytes」と出て、SHA1 は ROM
+     データベースと一致した。止めずに使うときも `--info`・`--check`・ダンプは正常で、
+     ダンプ（128KB）は 1 回あたり約 1.3 秒から約 2.0 秒に延びた（読み捨ての 300ms
+     待ちが 2 回入る）
+   - 装置が固まること自体は、mgadump では防げない
+   - ハード側の作者に伝えるかは利用者が決める
 4. **RMSET / RMRD への対応。** ファーム 260531 以降は、バンク切り替えを装置の中で
    済ませて一括で読める。速くなる見込み。プロファイルの JSON 形式か CLI に手が入る
    （外に出る値）。ファームの版の判定に HVER の解析が要り、HVER の書式は 260531 で
@@ -139,8 +164,8 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
 7. **README の不整合。** ビルド手順は `json.hpp` を `third_party/nlohmann/` に置けと
    書くが、CMake は `include/` を見ており、`include/nlohmann/json.hpp` は既に
    同梱されている。ディレクトリ構成の図も `third_party/` を書いている
-8. **`.gitignore` に `build/` が無い。** README の手順どおり `cmake -B build` を
-   すると未追跡のディレクトリが残る
+8. ~~`.gitignore` に `build/` が無い~~ 誤りだった（2026-11-01）。`build/` と
+   `build-*/` は最初のコミットから `.gitignore` にある。先頭 40 行だけを見て書いていた
 9. **試験が無い。** 出力形式（`writeIntelHex` など）とプロファイルの読み込みは、
    実機なしで試験できる
 10. ~~実機試験の分担~~ 決着（2026-11-01）。実機は利用者の手元にあり、usbipd-win で
@@ -161,6 +186,10 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
   解消した（上の「作業ツリーの改行は LF」）。WSL 側に Claude Code の設定を揃えたら
   見直す
 
+- **装置が応答しなくなる条件を絞り込む。** 2026-11-01 に見送った（利用者の決定）。
+  理由：手元の実機は試作版で、電気的な挙動が製品版と違う可能性がある。原因が電気的な
+  特性なら、ファームでもソフトでも対処できない。現象だけを `doc/firmware-compat.md` に
+  記録した。製品版で同じことが起きたら見直す
 - **ファームの更新に `msxcr_ffu.exe` を使う。** 2026-11-01 に見送った（利用者の選択）。
   理由：ソースが無く、埋め込みの文字列（`Failed to send _FFU command on all ports`、
   `Test failed on all ports`）から、USB シリアルを順に試す作りに見えた。手元には
@@ -186,3 +215,10 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
   `FIRMWARE/UF2/msxcr_ffu.exe` は使わず、同じ手順（`_FFU` を送って BOOT モードに
   入れ、現れた RP2350 のドライブに uf2 をコピー）を手で踏んだ。更新後の HVER と
   HINF は `doc/firmware-compat.md` の「実機で見た応答」
+- 実機を usbipd で WSL2 に渡し、`mgadump -p /dev/ttyACM0 --info` と `--check` が
+  ファーム 260927 で正常に終わることを確かめた。`SCHK` はカートリッジ無しで `0000`、
+  挿すと `0010`（SLOT1）になった
+- 同じ環境で、Konami マッパー（SCC 無し）128KB のカートリッジを `-m konami128` で
+  2 回ダンプした。2 回の結果は一致し、SHA1 は openMSX の `softwaredb.xml` にある
+  そのソフトの `type="Konami" status="GoodMSX"` の項と一致した。1 回あたり約 1.3 秒。
+  SMWR・SMTR・BSND の流れが 260927 でも変わらず使えることを、実機で確かめたことになる
