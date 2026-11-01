@@ -10,6 +10,12 @@ public:
     explicit MgaError(const std::string& msg) : std::runtime_error(msg) {}
 };
 
+// ファームが知らないコマンドを送った（古いファーム）
+class MgaUnknownCommand : public MgaError {
+public:
+    explicit MgaUnknownCommand(const std::string& msg) : MgaError(msg) {}
+};
+
 // シリアルポート + MGAプロトコル層
 class Mga {
 public:
@@ -55,6 +61,17 @@ public:
 
     // スロット→バッファ転送
     void slotToBuffer(uint16_t slotAddr, uint16_t length, uint16_t bufAddr = 0, int slot = 1);  // SMTR
+
+    // スロット→バッファ転送と同時に、装置が読んだ値のハッシュを返す（ファーム 260520 以降）
+    uint32_t slotToBufferWithHash(uint16_t slotAddr, uint16_t length,
+                                  uint16_t bufAddr = 0, int slot = 1);  // SMTH
+
+    // SMTH と同じ計算で data のハッシュを求める
+    static uint32_t smthHash(const std::vector<uint8_t>& data);
+
+    // ハードウェア設定（ファーム 260524 以降）。item: 0=MEMWAIT 1=RDWAIT 2=WRWAIT
+    void hardwareSet(int item, int value);   // HSET,item,value
+    void hardwareReset(int item);            // HSET,item（初期値に戻す）
 
     // タイムアウト設定（ms）
     void setTimeout(int ms) { timeoutMs_ = ms; }

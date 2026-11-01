@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <sys/select.h>
 #include <cstring>
+#include <cstdio>
 #include <sstream>
 #include <iomanip>
 #include <algorithm>
@@ -200,6 +201,8 @@ std::vector<std::string> Mga::sendCommand(const std::string& cmd) {
     while (true) {
         std::string line = recvLine();
         if (line == "OK") return lines;
+        if (line.rfind("Unknown command:", 0) == 0)
+            throw MgaUnknownCommand("Command failed: " + cmd + " (" + line + ")");
         if (isErrorTerminator(line))
             throw MgaError("Command failed: " + cmd + " (" + line + ")");
         lines.push_back(line);
@@ -275,6 +278,47 @@ void Mga::slotToBuffer(uint16_t slotAddr, uint16_t length, uint16_t bufAddr, int
         << std::setw(4) << length << ","
         << std::setw(4) << bufAddr << ","
         << std::dec << slot;
+    sendCommand(cmd.str());
+}
+
+uint32_t Mga::slotToBufferWithHash(uint16_t slotAddr, uint16_t length, uint16_t bufAddr, int slot) {
+    std::ostringstream cmd;
+    cmd << "SMTH,"
+        << std::hex << std::uppercase << std::setfill('0')
+        << std::setw(4) << slotAddr << ","
+        << std::setw(4) << length << ","
+        << std::setw(4) << bufAddr << ","
+        << std::dec << slot;
+    auto lines = sendCommand(cmd.str());
+    // 応答: "llll : hhhhhhhh"（実際に読んだ長さとハッシュ）
+    unsigned int gotLen = 0, hash = 0;
+    if (lines.empty() || std::sscanf(lines.back().c_str(), "%x : %x", &gotLen, &hash) != 2)
+        throw MgaError("Unexpected SMTH response: " + (lines.empty() ? std::string() : lines.back()));
+    // ファームはバッファの末尾を越える長さを黙って切り詰める
+    if (gotLen != length)
+        throw MgaError("SMTH read " + std::to_string(gotLen) + " bytes, requested "
+                       + std::to_string(length));
+    return hash;
+}
+
+// ファームの cmd_slotReadTransferWithHash と同じ計算。ファームは int で計算して
+// %08x で出すので、32 ビットで桁あふれさせた値になる
+uint32_t Mga::smthHash(const std::vector<uint8_t>& data) {
+    uint32_t hash = 0x5381;
+    for (uint8_t b : data)
+        hash = ((hash << 5) + hash) ^ b;
+    return hash;
+}
+
+void Mga::hardwareSet(int item, int value) {
+    std::ostringstream cmd;
+    cmd << "HSET," << std::hex << std::uppercase << item << "," << value;
+    sendCommand(cmd.str());
+}
+
+void Mga::hardwareReset(int item) {
+    std::ostringstream cmd;
+    cmd << "HSET," << std::hex << std::uppercase << item;
     sendCommand(cmd.str());
 }
 

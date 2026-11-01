@@ -1,7 +1,11 @@
 #include "dumper.hpp"
+#include <cstdio>
 #include <cstring>
 #include <sstream>
 #include <iomanip>
+
+// SMTH のハッシュが PC で計算した値と合わないとき、そのバンクを読み直す回数
+static constexpr int kHashRetries = 2;
 
 std::vector<uint8_t> dumpByProfile(Mga& mga,
                                    const CartProfile& profile,
@@ -15,6 +19,7 @@ std::vector<uint8_t> dumpByProfile(Mga& mga,
     try {
         size_t totalBanks = profile.banks.size();
         size_t bytesRead  = 0;
+        bool   useSmth    = true;
 
         for (size_t i = 0; i < totalBanks; ++i) {
             const BankRegion& bank = profile.banks[i];
@@ -24,11 +29,34 @@ std::vector<uint8_t> dumpByProfile(Mga& mga,
                 mga.writeSlotByte(sw.regAddr, sw.value, slot);
             }
 
-            // スロット→内部バッファ転送（SMTR）
-            mga.slotToBuffer(bank.slotAddr, bank.length, 0x0000, slot);
+            // スロット→内部バッファ転送（SMTH、古いファームでは SMTR）→ PC へ受信（BSND）
+            std::vector<uint8_t> chunk;
+            for (int attempt = 0; ; ++attempt) {
+                uint32_t devHash = 0;
+                if (useSmth) {
+                    try {
+                        devHash = mga.slotToBufferWithHash(bank.slotAddr, bank.length, 0x0000, slot);
+                    } catch (const MgaUnknownCommand&) {
+                        useSmth = false;
+                        fprintf(stderr, "\n[mgadump] Warning: firmware does not support SMTH; "
+                                        "transfer is not verified\n");
+                    }
+                }
+                if (!useSmth)
+                    mga.slotToBuffer(bank.slotAddr, bank.length, 0x0000, slot);
 
-            // バッファ→PCバイナリ受信（BSND）
-            auto chunk = mga.bufferReceive(0x0000, bank.length);
+                chunk = mga.bufferReceive(0x0000, bank.length);
+
+                if (!useSmth || Mga::smthHash(chunk) == devHash)
+                    break;
+                if (attempt >= kHashRetries) {
+                    std::ostringstream msg;
+                    msg << "Hash mismatch at bank " << i << " (slot 0x" << std::hex
+                        << bank.slotAddr << ", " << std::dec << attempt + 1 << " attempts)";
+                    throw MgaError(msg.str());
+                }
+                fprintf(stderr, "\n[mgadump] Warning: hash mismatch at bank %zu, retrying\n", i);
+            }
 
             // 出力バッファの正しいオフセットへコピー
             if (bank.outputOffset + chunk.size() > rom.size()) {
