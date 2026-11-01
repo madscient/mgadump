@@ -115,7 +115,10 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
 
 番号は利用者とのやり取りで使う。消すときも番号を振り直さない。
 
-1. **既定ポートが `/dev/ttyUSB0`。** 実機では `/dev/ttyACM0` に出た（2026-11-01、
+1. ~~既定ポートが `/dev/ttyUSB0`~~ `/dev/ttyACM0` に変えた（2026-11-01、利用者の決定）。
+   README に、by-id の名前と dialout の注意も足した。前提：MGA が USB CDC の装置で
+   ある限り。以下は変える前の記録。
+   実機では `/dev/ttyACM0` に出た（2026-11-01、
    WSL2 に usbipd で渡して確認。cdc_acm が付ける名前）。既定のままでは
    `Cannot open port: /dev/ttyUSB0` で落ちることも確かめた。安定した名前として
    `/dev/serial/by-id/usb-MSX_Association_MSXPLAYer_Game_Cartridge_Adapter_<シリアル>-if00`

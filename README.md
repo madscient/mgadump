@@ -52,7 +52,7 @@ mgadump/
 mgadump [options]
 
 Options:
-  -p, --port <dev>        COMポートデバイス        (default: /dev/ttyUSB0)
+  -p, --port <dev>        COMポートデバイス        (default: /dev/ttyACM0)
   -b, --baud <rate>       ボーレート                (default: 115200)
   -s, --slot <n>          スロット番号 1 or 2      (default: 1)
   -m, --mapper <name>     マッパープロファイル名   (default: linear32)
@@ -67,35 +67,38 @@ Options:
   -h, --help              このヘルプを表示
 ```
 
+MGA は USB CDC の装置で、つなぐと `/dev/ttyACM0` などとして現れます。複数の装置をつないでいて番号が変わる場合は、`/dev/serial/by-id/usb-MSX_Association_MSXPLAYer_Game_Cartridge_Adapter_*-if00` でも指定できます。
+デバイスファイルを開くには、使うユーザーが `dialout` グループに入っている必要があります（`sudo usermod -aG dialout $USER` の後、ログインし直す）。
+
 ## 使用例
 
 ```bash
 # デバイス情報を確認
-mgadump --info -p /dev/ttyUSB0
+mgadump --info -p /dev/ttyACM0
 
 # カセット挿入状態を確認
-mgadump --check -p /dev/ttyUSB0
+mgadump --check -p /dev/ttyACM0
 
 # 利用可能なプロファイルを一覧表示
 mgadump --list-profiles
 
 # 32KB フラットROM をダンプ（Nemesis初代など）
-mgadump -p /dev/ttyUSB0 -m linear32 -o game.rom
+mgadump -p /dev/ttyACM0 -m linear32 -o game.rom
 
 # Konami SCC 256KB カートリッジをダンプ（Nemesis2など）
-mgadump -p /dev/ttyUSB0 -m konami_scc -o game.rom
+mgadump -p /dev/ttyACM0 -m konami_scc -o game.rom
 
 # ASCII16 256KB カートリッジをスロット2からダンプ
-mgadump -p /dev/ttyUSB0 -s 2 -m ascii16 -o game.rom
+mgadump -p /dev/ttyACM0 -s 2 -m ascii16 -o game.rom
 
 # インテルHEXで書き出す
-mgadump -p /dev/ttyUSB0 -m linear32 -f hex -o game.hex
+mgadump -p /dev/ttyACM0 -m linear32 -f hex -o game.hex
 
 # テキストダンプで内容を確認（stdoutへ）
-mgadump -p /dev/ttyUSB0 -m linear32 -f text | less
+mgadump -p /dev/ttyACM0 -m linear32 -f text | less
 
 # モトローラSレコードで書き出す
-mgadump -p /dev/ttyUSB0 -m linear32 -f mot -o game.mot
+mgadump -p /dev/ttyACM0 -m linear32 -f mot -o game.mot
 
 # カスタムJSONでプロファイルを指定
 mgadump -P ~/my_profiles.json -m my_mapper -o game.rom

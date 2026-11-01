@@ -26,7 +26,7 @@ static void printUsage(const char* prog) {
         "Usage: %s [options]\n"
         "\n"
         "Options:\n"
-        "  -p, --port <dev>        COMポートデバイス        (default: /dev/ttyUSB0)\n"
+        "  -p, --port <dev>        COMポートデバイス        (default: /dev/ttyACM0)\n"
         "  -b, --baud <rate>       ボーレート                (default: 115200)\n"
         "  -s, --slot <n>          スロット番号 1 or 2      (default: 1)\n"
         "  -m, --mapper <name>     マッパープロファイル名   (必須 or default: linear32)\n"
@@ -42,10 +42,10 @@ static void printUsage(const char* prog) {
         "\n"
         "Examples:\n"
         "  # 32KB フラットROM をダンプ\n"
-        "  %s -p /dev/ttyUSB0 -m linear32 -o game.rom\n"
+        "  %s -p /dev/ttyACM0 -m linear32 -o game.rom\n"
         "\n"
         "  # Konami SCCカートリッジ（256KB）をダンプ\n"
-        "  %s -p /dev/ttyUSB0 -m konami_scc -o game.rom\n"
+        "  %s -p /dev/ttyACM0 -m konami_scc -o game.rom\n"
         "\n"
         "  # カスタムJSONを指定してプロファイル一覧を確認\n"
         "  %s -P /etc/mga/profiles.json --list-profiles\n",
@@ -68,7 +68,7 @@ static void showProgress(size_t done, size_t total, size_t bytes, size_t totalBy
 }
 
 int main(int argc, char* argv[]) {
-    std::string  port        = "/dev/ttyUSB0";
+    std::string  port        = "/dev/ttyACM0";
     int          baud        = 115200;
     int          slot        = 1;
     std::string  mapperName  = "linear32";
