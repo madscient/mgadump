@@ -124,10 +124,13 @@ mgadump は POSIX の termios を使う。Windows のネイティブ環境では
    `/dev/serial/by-id/usb-MSX_Association_MSXPLAYer_Game_Cartridge_Adapter_<シリアル>-if00`
    もある（シリアルは個体ごとに違う）。直すなら `src/main.cpp` の既定値とヘルプ、
    `README.md` の数か所。既定値は外に出る値なので利用者が決める
-2. **`OK` / `FAIL` 以外の終端応答でタイムアウトまで待つ。** ファームは
-   `Bad Parameter`、`Unknow Error`、`Unknown command: [...]` も返す
-   （`FIRMWARE/main.c` の `core1_entry()`）。`Mga::sendCommand` はこれを応答行として
-   溜め、次の行を待って 5 秒のタイムアウトで落ちる。直すなら数行
+2. ~~`OK` / `FAIL` 以外の終端応答でタイムアウトまで待つ~~ 直した（2026-11-01）。
+   ファームは `Bad Parameter`、`Unknow Error`、`Unknown command: [...]` も返す
+   （`FIRMWARE/main.c` の `core1_entry()`）。`Mga::sendCommand` と `Mga::expectOk` が
+   これらも失敗として扱い、応答の行をエラーに添える。確かめ方：SCHK にこれらを返す
+   pty の偽物で、旧版は `-t 3000` のタイムアウトまで待って「Timeout waiting for
+   response」で落ち（3.6 秒）、新版は 0.6 秒で「Command failed: SCHK (Bad Parameter)」
+   などになった。実機にエラーを返させての確認はしていない
 3. **前の実行の残りが届く。** ファームは 2026-09 の版で、DTR の変化で送信キューを
    捨てるのをやめた（`doc/firmware-compat.md`）。`Mga::open()` の `tcflush` は PC 側
    しか捨てない。2026-11-01 に実機（260927）で再現した：`BSND,0,FFFF` を送って

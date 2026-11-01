@@ -183,6 +183,15 @@ std::vector<uint8_t> Mga::recvBinary(size_t length) {
     return buf;
 }
 
+// ファームは FAIL のほかに、これらの行でもコマンドを終える（core1_entry）。
+// "Unknow" はファームの綴りのまま。
+static bool isErrorTerminator(const std::string& line) {
+    return line == "FAIL"
+        || line == "Bad Parameter"
+        || line == "Unknow Error"
+        || line.rfind("Unknown command:", 0) == 0;
+}
+
 // コマンド送信→OK/FAIL確認。OK前の行をすべて返す。
 std::vector<std::string> Mga::sendCommand(const std::string& cmd) {
     sendLine(cmd);
@@ -191,8 +200,8 @@ std::vector<std::string> Mga::sendCommand(const std::string& cmd) {
     while (true) {
         std::string line = recvLine();
         if (line == "OK") return lines;
-        if (line == "FAIL")
-            throw MgaError("Command failed: " + cmd);
+        if (isErrorTerminator(line))
+            throw MgaError("Command failed: " + cmd + " (" + line + ")");
         lines.push_back(line);
     }
 }
@@ -204,8 +213,8 @@ void Mga::expectOk() {
     for (int i = 0; i < 10; ++i) {
         line = recvLine();
         if (line == "OK") return;
-        if (line == "FAIL")
-            throw MgaError("Command returned FAIL after binary transfer");
+        if (isErrorTerminator(line))
+            throw MgaError("Command returned " + line + " after binary transfer");
         // 空行などは無視して続ける
     }
     throw MgaError("No OK/FAIL received after binary transfer");
