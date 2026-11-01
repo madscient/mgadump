@@ -9,6 +9,7 @@
 #include <iomanip>
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 
 // ボーレート値→termios定数変換
 static speed_t toBaudRate(int baud) {
@@ -61,6 +62,58 @@ void Mga::open() {
         throw MgaError("tcsetattr failed: " + std::string(strerror(errno)));
 
     tcflush(fd_, TCIOFLUSH);
+
+    resync();
+}
+
+// 前回の実行を BSND の途中で止めると、装置の送信キューに残りが溜まったままになる。
+// ファーム 260927 は開き直してもこれを捨てず、tcflush の後から届く。
+// break を送ると装置に捨てさせられるが、装置が応答しなくなることがあるので使わない。
+void Mga::resync() {
+    constexpr int kIdleMs  = 300;
+    constexpr int kDrainMs = 10000;
+    constexpr int kTries   = 3;
+
+    discardedOnOpen_ = drainUntilIdle(kIdleMs, kDrainMs);
+
+    for (int i = 0; i < kTries; ++i) {
+        sendLine("HVER");
+        try {
+            while (recvLine() != "OK") {}
+        } catch (const MgaError&) {
+            throw MgaError("MGA is not responding. If a previous run was interrupted, "
+                           "unplug and replug the USB cable.");
+        }
+        // 残りの末尾の OK を HVER の応答と取り違えた場合、本物の応答がこの後に届く
+        size_t n = drainUntilIdle(kIdleMs, kDrainMs);
+        discardedOnOpen_ += n;
+        if (n == 0) return;
+    }
+    throw MgaError("Cannot synchronize with MGA (stale data keeps arriving)");
+}
+
+size_t Mga::drainUntilIdle(int idleMs, int maxMs) {
+    using clock = std::chrono::steady_clock;
+    const auto deadline = clock::now() + std::chrono::milliseconds(maxMs);
+    size_t discarded = 0;
+    uint8_t buf[4096];
+
+    while (clock::now() < deadline) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(fd_, &rfds);
+        struct timeval tv{ idleMs / 1000, (idleMs % 1000) * 1000 };
+        int ret = select(fd_ + 1, &rfds, nullptr, nullptr, &tv);
+        if (ret < 0)
+            throw MgaError("select failed: " + std::string(strerror(errno)));
+        if (ret == 0)
+            return discarded;
+
+        ssize_t n = ::read(fd_, buf, sizeof(buf));
+        if (n > 0) discarded += n;
+    }
+    throw MgaError("Cannot synchronize with MGA (data kept arriving for "
+                   + std::to_string(maxMs) + " ms)");
 }
 
 void Mga::close() {

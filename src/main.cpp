@@ -157,6 +157,9 @@ int main(int argc, char* argv[]) {
         if (verbose)
             fprintf(stderr, "[mgadump] Opening %s at %d baud\n", port.c_str(), baud);
         mga.open();
+        if (verbose && mga.discardedOnOpen() > 0)
+            fprintf(stderr, "[mgadump] Discarded %zu stale bytes from a previous run\n",
+                    mga.discardedOnOpen());
 
         if (doInfo) {
             fprintf(stderr, "=== Hardware Version ===\n");

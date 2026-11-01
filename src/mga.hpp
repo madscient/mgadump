@@ -59,11 +59,15 @@ public:
     // タイムアウト設定（ms）
     void setTimeout(int ms) { timeoutMs_ = ms; }
 
+    // open() の同期処理で読み捨てたバイト数
+    size_t discardedOnOpen() const { return discardedOnOpen_; }
+
 private:
     std::string port_;
     int baud_;
     int fd_ = -1;
     int timeoutMs_ = 5000;
+    size_t discardedOnOpen_ = 0;
 
     // 低レベル送受信
     void sendLine(const std::string& cmd);
@@ -76,4 +80,10 @@ private:
 
     // バイナリ受信後にOK/FAILを確認
     void expectOk();
+
+    // 受信が idleMs 途切れるまで読み捨てる（最長 maxMs）。捨てたバイト数を返す
+    size_t drainUntilIdle(int idleMs, int maxMs);
+
+    // 前回の実行の残りを捨て、HVER の応答で送受信の区切りを合わせる
+    void resync();
 };
