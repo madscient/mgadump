@@ -13,6 +13,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True   # 作業ツリーに __pycache__ を残さない
 from fake_mga import rom_byte  # noqa: E402
 
 MGADUMP = os.path.abspath(sys.argv[1])
