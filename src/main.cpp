@@ -37,6 +37,9 @@ static void printUsage(const char* prog) {
         "      --info              デバイス情報を表示して終了\n"
         "      --check             カセット挿入状態を確認して終了\n"
         "  -t, --timeout <ms>      タイムアウト(ms)          (default: 5000)\n"
+        "      --mem-wait <n>      アクセス後の待ち (n x 10ns)   (要 FW 260524以降)\n"
+        "      --rd-wait <n>       /RD の幅 (n x 10ns)           (要 FW 260524以降)\n"
+        "      --wr-wait <n>       /WR の幅 (n x 10ns)           (要 FW 260524以降)\n"
         "  -v, --verbose           詳細ログをstderrへ出力\n"
         "  -h, --help              このヘルプを表示\n"
         "\n"
@@ -51,6 +54,33 @@ static void printUsage(const char* prog) {
         "  %s -P /etc/mga/profiles.json --list-profiles\n",
         prog, prog, prog, prog);
 }
+
+// HSET の項目番号と、HINF に出る名前
+static const struct { int item; const char* name; } kWaitItems[] = {
+    { 0, "MEMWAIT" }, { 1, "RDWAIT" }, { 2, "WRWAIT" },
+};
+
+// HSET の設定は装置に残り、次の実行やほかのツールにも効くので、終了時に初期値へ戻す
+class HsetRestorer {
+public:
+    explicit HsetRestorer(Mga& mga) : mga_(mga) {}
+    ~HsetRestorer() {
+        for (int item : items_) {
+            try { mga_.hardwareReset(item); } catch (...) {}
+        }
+    }
+    void set(int item, int value) {
+        try {
+            mga_.hardwareSet(item, value);
+        } catch (const MgaUnknownCommand&) {
+            throw MgaError("Firmware does not support HSET (needs 260524 or later)");
+        }
+        items_.push_back(item);
+    }
+private:
+    Mga& mga_;
+    std::vector<int> items_;
+};
 
 static void showProgress(size_t done, size_t total, size_t bytes, size_t totalBytes) {
     int pct      = static_cast<int>(done * 100 / total);
@@ -80,7 +110,9 @@ int main(int argc, char* argv[]) {
     bool         doInfo      = false;
     bool         doCheck     = false;
     bool         doList      = false;
+    int          waits[3]    = { -1, -1, -1 };   // kWaitItems の順。-1 は指定なし
 
+    enum { OPT_MEM_WAIT = 1000, OPT_RD_WAIT, OPT_WR_WAIT };
     static const struct option longOpts[] = {
         { "port",          required_argument, nullptr, 'p' },
         { "baud",          required_argument, nullptr, 'b' },
@@ -95,6 +127,9 @@ int main(int argc, char* argv[]) {
         { "info",          no_argument,       nullptr, 'I' },
         { "check",         no_argument,       nullptr, 'C' },
         { "list-profiles", no_argument,       nullptr, 'L' },
+        { "mem-wait",      required_argument, nullptr, OPT_MEM_WAIT },
+        { "rd-wait",       required_argument, nullptr, OPT_RD_WAIT },
+        { "wr-wait",       required_argument, nullptr, OPT_WR_WAIT },
         { nullptr,         0,                 nullptr,  0  },
     };
 
@@ -116,6 +151,14 @@ int main(int argc, char* argv[]) {
             case 'I': doInfo      = true; break;
             case 'C': doCheck     = true; break;
             case 'L': doList      = true; break;
+            case OPT_MEM_WAIT:
+            case OPT_RD_WAIT:
+            case OPT_WR_WAIT: {
+                int v = std::stoi(optarg);
+                if (v < 0) { fprintf(stderr, "Error: wait must be 0 or greater\n"); return 1; }
+                waits[opt - OPT_MEM_WAIT] = v;
+                break;
+            }
             case 'h': printUsage(argv[0]); return 0;
             default:  printUsage(argv[0]); return 1;
         }
@@ -160,6 +203,28 @@ int main(int argc, char* argv[]) {
         if (verbose && mga.discardedOnOpen() > 0)
             fprintf(stderr, "[mgadump] Discarded %zu stale bytes from a previous run\n",
                     mga.discardedOnOpen());
+
+        HsetRestorer hset(mga);
+        bool anyWait = false;
+        for (int i = 0; i < 3; ++i) {
+            if (waits[i] < 0) continue;
+            hset.set(kWaitItems[i].item, waits[i]);
+            anyWait = true;
+        }
+        // 260524 より前のファームの HSET は何もせずに OK を返すので、HINF で効いたかを見る
+        if (anyWait) {
+            std::string inf = "\n" + mga.hardwareInfo();
+            for (int i = 0; i < 3; ++i) {
+                if (waits[i] < 0) continue;
+                std::string want = std::string("\n") + kWaitItems[i].name + ","
+                                 + std::to_string(waits[i]) + "\n";
+                if (inf.find(want) == std::string::npos)
+                    throw MgaError(std::string("Firmware did not apply ") + kWaitItems[i].name
+                                   + " (needs 260524 or later)");
+            }
+            if (verbose)
+                fprintf(stderr, "[mgadump] Wait settings applied (restored on exit)\n");
+        }
 
         if (doInfo) {
             fprintf(stderr, "=== Hardware Version ===\n");
