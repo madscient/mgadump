@@ -60,9 +60,9 @@ Options:
       --info              デバイス情報を表示して終了
       --check             カセット挿入状態を確認して終了
   -t, --timeout <ms>      タイムアウト(ms)          (default: 5000)
-      --mem-wait <n>      アクセス後の待ち (n x 10ns)   (要 FW 260524以降)
-      --rd-wait <n>       /RD の幅 (n x 10ns)           (要 FW 260524以降)
-      --wr-wait <n>       /WR の幅 (n x 10ns)           (要 FW 260524以降)
+      --mem-wait <n>      アクセス後の待ち (n サイクル) (要 FW 260524以降)
+      --rd-wait <n>       /RD の幅 (n サイクル)         (要 FW 260524以降)
+      --wr-wait <n>       /WR の幅 (n サイクル)         (要 FW 260524以降)
   -v, --verbose           詳細ログをstderrへ出力
   -h, --help              このヘルプを表示
 ```
@@ -70,7 +70,7 @@ Options:
 MGA は USB CDC の装置で、つなぐと `/dev/ttyACM0` などとして現れます。複数の装置をつないでいて番号が変わる場合は、`/dev/serial/by-id/usb-MSX_Association_MSXPLAYer_Game_Cartridge_Adapter_*-if00` でも指定できます。
 デバイスファイルを開くには、使うユーザーが `dialout` グループに入っている必要があります（`sudo usermod -aG dialout $USER` の後、ログインし直す）。
 
-読み出しが安定しないカートリッジでは、`--rd-wait` などでバスのタイミングを遅くできます。MGA の初期値は MEMWAIT 0、RDWAIT 100（1µs）、WRWAIT 18（180ns）です。指定した値は mgadump の終了時に初期値へ戻ります。
+読み出しが安定しないカートリッジでは、`--rd-wait` などでバスのタイミングを遅くできます。値の単位は MGA の CPU のサイクル数で、MGA の初期値は MEMWAIT 0、RDWAIT 100、WRWAIT 18 です。MGA のコマンド仕様書によれば、150MHz で 1 サイクルは約 6.67ns で、実際の信号の幅にはこれに処理の時間が加わります。指定した値は mgadump の終了時に初期値へ戻ります。
 
 ダンプ中は、MGA が計算したハッシュと受け取ったデータのハッシュを照合し、合わなければそのバンクを読み直します。この照合は USB 転送中の化けを検出するもので、カートリッジの接触不良による読み違いは検出できません。照合には MGA のファームウェア 260520 以降が必要で、それより古い場合は警告を出して照合なしで読みます。
 
